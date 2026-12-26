@@ -1161,74 +1161,46 @@ class ProfileFragment : Fragment() {
             .show()
     }
 
-    private fun exportData() {
-        val ctx = requireContext()
-        try {
-            val exportJson = JSONObject()
-
-            // 1. 计时记录
-            val recordsArr = JSONArray()
-            for (record in StorageHelper.getAllRecords(ctx)) {
-                recordsArr.put(JSONObject().apply {
-                    put("subjectGroup", record.subjectGroup)
-                    put("subject", record.subject)
-                    put("date", record.date)
-                    put("durationSeconds", record.durationSeconds)
-                })
+    private val exportBackupLauncher = registerForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json")
+    ) { uri: Uri? ->
+        if (uri != null) {
+            val ctx = requireContext()
+            try {
+                val backup = BackupManager.create(ctx)
+                val output = ctx.contentResolver.openOutputStream(uri, "wt") ?: error("无法写入文件")
+                output.bufferedWriter(Charsets.UTF_8).use { it.write(backup.toString(2)) }
+                Toast.makeText(ctx, "备份已保存", Toast.LENGTH_LONG).show()
+            } catch (e: Exception) {
+                Toast.makeText(ctx, "备份失败：${e.message}", Toast.LENGTH_LONG).show()
             }
-            exportJson.put("records", recordsArr)
-
-            // 2. 科目数据
-            val prefs = ctx.getSharedPreferences("study_timer_data", android.content.Context.MODE_PRIVATE)
-            exportJson.put("subjectData", prefs.getString("subject_data", "[]"))
-            exportJson.put("todoItems", prefs.getString("todo_items", "[]"))
-
-            // 3. 个人设置
-            val profilePrefs = ctx.getSharedPreferences("study_timer_profile", android.content.Context.MODE_PRIVATE)
-            val profileJson = JSONObject()
-            profileJson.put("mottos", profilePrefs.getString("mottos", "[]"))
-            profileJson.put("checkin_items", profilePrefs.getString("checkin_items", "[]"))
-            profileJson.put("checkin_records", profilePrefs.getString("checkin_records", "[]"))
-            profileJson.put("study_goal_hours", profilePrefs.getFloat("study_goal_hours", 0f).toDouble())
-            profileJson.put("study_goal_subjects", profilePrefs.getString("study_goal_subjects", "[]"))
-            profileJson.put("study_goal_enabled", profilePrefs.getBoolean("study_goal_enabled", false))
-            exportJson.put("profile", profileJson)
-
-            // 4. 音频设置
-            val audioJson = JSONObject()
-            audioJson.put("noise_volume", profilePrefs.getInt("audio_noise_volume", 70))
-            audioJson.put("music_volume", profilePrefs.getInt("audio_music_volume", 80))
-            audioJson.put("fade_in", profilePrefs.getInt("audio_fade_in_seconds", 0))
-            exportJson.put("audio", audioJson)
-
-            // 5. 久坐提醒设置
-            val sedJson = JSONObject()
-            sedJson.put("enabled", profilePrefs.getBoolean("sedentary_enabled", false))
-            sedJson.put("minutes", profilePrefs.getInt("sedentary_minutes", 60))
-            exportJson.put("sedentary", sedJson)
-
-            // 6. 白噪音 & 纯净模式
-            val noisePrefs = ctx.getSharedPreferences("white_noise_prefs", android.content.Context.MODE_PRIVATE)
-            exportJson.put("white_noise", JSONObject().apply {
-                put("enabled", noisePrefs.getBoolean("enabled", false))
-                put("type", noisePrefs.getString("noise_type", ""))
-            })
-            val purePrefs = ctx.getSharedPreferences("pure_mode_prefs", android.content.Context.MODE_PRIVATE)
-            exportJson.put("pure_mode", purePrefs.getBoolean("enabled", false))
-
-            exportJson.put("version", "1.8")
-            exportJson.put("exportDate", SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault()).format(Date()))
-
-            // 保存到 Download 目录
-            val fileName = "StudyTimer_Backup_${SimpleDateFormat("yyyyMMdd_HHmmss", Locale.getDefault()).format(Date())}.json"
-            val dir = android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS)
-            val file = java.io.File(dir, fileName)
-            file.writeText(exportJson.toString(2))
-
-            Toast.makeText(requireContext(), "✅ 已导出到 Download/$fileName", Toast.LENGTH_LONG).show()
-        } catch (e: Exception) {
-            Toast.makeText(requireContext(), "导出失败：${e.message}", Toast.LENGTH_LONG).show()
         }
+    }
+
+    private val exportCsvLauncher = registerForActivityResult(
+        ActivityResultContracts.CreateDocument("text/csv")
+    ) { uri: Uri? ->
+        if (uri != null) {
+            val ctx = requireContext()
+            try {
+                val stream = ctx.contentResolver.openOutputStream(uri, "wt") ?: error("无法写入文件")
+                stream.bufferedWriter(Charsets.UTF_8).use { writer ->
+                    writer.write(CsvExport.create(StorageHelper.getAllRecords(ctx)))
+                }
+                Toast.makeText(ctx, "CSV 已保存", Toast.LENGTH_SHORT).show()
+            } catch (e: Exception) {
+                Toast.makeText(ctx, "导出失败：${e.message}", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    private fun exportData() {
+        val suffix = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.getDefault()).format(Date())
+        AlertDialog.Builder(requireContext()).setTitle("导出学习数据")
+            .setItems(arrayOf("完整学习数据备份（JSON）", "学习记录表格（CSV）")) { _, index ->
+                if (index == 0) exportBackupLauncher.launch("StudyTimer_2.0_$suffix.json")
+                else exportCsvLauncher.launch("StudyTimer_records_$suffix.csv")
+            }.show()
     }
 
     private fun importData() {
@@ -1239,7 +1211,17 @@ class ProfileFragment : Fragment() {
         val ctx = requireContext()
         try {
             val inputStream = ctx.contentResolver.openInputStream(uri) ?: return
-            val text = inputStream.bufferedReader().use { it.readText() }
+            val text = inputStream.bufferedReader().use { reader ->
+                val buffer = CharArray(8192)
+                val result = StringBuilder()
+                while (true) {
+                    val count = reader.read(buffer)
+                    if (count < 0) break
+                    result.append(buffer, 0, count)
+                    require(result.length <= 32 * 1024 * 1024) { "备份文件过大" }
+                }
+                result.toString()
+            }
             val json = JSONObject(text)
 
             AlertDialog.Builder(ctx)
@@ -1247,7 +1229,8 @@ class ProfileFragment : Fragment() {
                 .setMessage("确定要导入备份数据吗？\n当前数据将被覆盖。")
                 .setPositiveButton("确定导入") { _, _ ->
                     try {
-                        doImport(json)
+                        if (json.optInt("schema", 0) == 2) BackupManager.restore(ctx, json) else doImport(json)
+                        ReminderScheduler.restore(ctx)
                         Toast.makeText(ctx, "✅ 导入成功！请重启应用", Toast.LENGTH_LONG).show()
                     } catch (e: Exception) {
                         Toast.makeText(ctx, "导入失败：${e.message}", Toast.LENGTH_LONG).show()
@@ -1261,13 +1244,15 @@ class ProfileFragment : Fragment() {
     }
 
     private fun doImport(json: JSONObject) {
+        val active = TimerSessionStore.current(requireContext())
+        require(active == null || active.phase == TimerPhase.FINISHED) { "请先结束当前计时" }
         val ctx = requireContext()
 
         // 1. 计时记录
         val recordsArr = json.optJSONArray("records")
         if (recordsArr != null) {
             val prefs = ctx.getSharedPreferences("study_timer_data", android.content.Context.MODE_PRIVATE)
-            prefs.edit().putString("timer_records", recordsArr.toString()).commit()
+            StorageHelper.replaceRecords(ctx, recordsArr)
         }
 
         // 2. 科目 + 待办
@@ -1417,41 +1402,8 @@ class ProfileFragment : Fragment() {
             .show()
     }
 
-    private fun startSedentaryReminder(minutes: Int) {
-        val ctx = requireContext()
-        val alarmManager = ctx.getSystemService(android.content.Context.ALARM_SERVICE) as android.app.AlarmManager
-        val intent = android.content.Intent(ctx, SedentaryReminderReceiver::class.java)
-        val pendingIntent = android.app.PendingIntent.getBroadcast(
-            ctx, 100, intent,
-            android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT
-        )
-        val intervalMs = minutes * 60L * 1000L
-        val triggerAt = android.os.SystemClock.elapsedRealtime() + intervalMs
-        try {
-            alarmManager.setRepeating(
-                android.app.AlarmManager.ELAPSED_REALTIME_WAKEUP,
-                triggerAt,
-                intervalMs,
-                pendingIntent
-            )
-        } catch (e: SecurityException) {
-            // Android 12+ 需要精确闹钟权限
-            Toast.makeText(ctx, "请在系统设置中允许精确闹钟权限", Toast.LENGTH_LONG).show()
-        }
-    }
-
-    private fun stopSedentaryReminder() {
-        val ctx = requireContext()
-        val alarmManager = ctx.getSystemService(android.content.Context.ALARM_SERVICE) as android.app.AlarmManager
-        val intent = android.content.Intent(ctx, SedentaryReminderReceiver::class.java)
-        val pendingIntent = android.app.PendingIntent.getBroadcast(
-            ctx, 100, intent,
-            android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT
-        )
-        alarmManager.cancel(pendingIntent)
-    }
-
-    // ==================== 成就展示 ====================
+    private fun startSedentaryReminder(minutes: Int) = ReminderScheduler.startSedentary(requireContext(), minutes)
+    private fun stopSedentaryReminder() = ReminderScheduler.stopSedentary(requireContext())
 
     private fun showAchievementDialog() {
         val ctx = requireContext()
@@ -1615,48 +1567,8 @@ class ProfileFragment : Fragment() {
         // 状态更新预留（可用于更新 UI 状态文本）
     }
 
-    private fun startScheduleReminder(hour: Int, minute: Int) {
-        val ctx = requireContext()
-        val alarmManager = ctx.getSystemService(android.content.Context.ALARM_SERVICE) as android.app.AlarmManager
-        val intent = android.content.Intent(ctx, ScheduleStartReminderReceiver::class.java)
-        val pendingIntent = android.app.PendingIntent.getBroadcast(
-            ctx, 200, intent,
-            android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT
-        )
-
-        val calendar = Calendar.getInstance().apply {
-            set(Calendar.HOUR_OF_DAY, hour)
-            set(Calendar.MINUTE, minute)
-            set(Calendar.SECOND, 0)
-            set(Calendar.MILLISECOND, 0)
-            // 如果时间已过，设为明天
-            if (before(Calendar.getInstance())) {
-                add(Calendar.DAY_OF_YEAR, 1)
-            }
-        }
-
-        try {
-            alarmManager.setRepeating(
-                android.app.AlarmManager.RTC_WAKEUP,
-                calendar.timeInMillis,
-                android.app.AlarmManager.INTERVAL_DAY,
-                pendingIntent
-            )
-        } catch (e: SecurityException) {
-            Toast.makeText(ctx, "请在系统设置中允许精确闹钟权限", Toast.LENGTH_LONG).show()
-        }
-    }
-
-    private fun stopScheduleReminder() {
-        val ctx = requireContext()
-        val alarmManager = ctx.getSystemService(android.content.Context.ALARM_SERVICE) as android.app.AlarmManager
-        val intent = android.content.Intent(ctx, ScheduleStartReminderReceiver::class.java)
-        val pendingIntent = android.app.PendingIntent.getBroadcast(
-            ctx, 200, intent,
-            android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT
-        )
-        alarmManager.cancel(pendingIntent)
-    }
+    private fun startScheduleReminder(hour: Int, minute: Int) = ReminderScheduler.startDaily(requireContext(), hour, minute)
+    private fun stopScheduleReminder() = ReminderScheduler.stopDaily(requireContext())
 
     private fun makeBtn(text: String, bgColor: String, onClick: () -> Unit): TextView {
         return TextView(requireContext()).apply {
@@ -1670,3 +1582,8 @@ class ProfileFragment : Fragment() {
         }
     }
 }
+
+
+
+
+

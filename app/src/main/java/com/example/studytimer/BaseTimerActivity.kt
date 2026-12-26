@@ -1,9 +1,6 @@
 package com.example.studytimer
 
 import android.graphics.BitmapFactory
-import android.media.MediaPlayer
-import android.os.Handler
-import android.os.Looper
 import android.view.View
 import android.view.animation.DecelerateInterpolator
 import android.widget.ImageView
@@ -19,7 +16,6 @@ import androidx.appcompat.app.AppCompatActivity
  */
 abstract class BaseTimerActivity : AppCompatActivity() {
 
-    protected var mediaPlayer: MediaPlayer? = null
 
     // ==================== 背景图加载 ====================
 
@@ -57,78 +53,6 @@ abstract class BaseTimerActivity : AppCompatActivity() {
     }
 
     // ==================== 白噪音 & 音乐 ====================
-
-    protected fun startWhiteNoiseIfEnabled() {
-        if (WhiteNoiseStorage.isEnabled(this)) {
-            val type = WhiteNoiseStorage.getSelectedType(this)
-            if (type != null) {
-                WhiteNoiseEngine.getInstance().volume = AudioSettingsStorage.getNoiseVolume(this) / 100f
-                WhiteNoiseEngine.getInstance().play(type)
-            }
-        }
-    }
-
-    protected fun startMusicIfEnabled() {
-        if (MusicStorage.isEnabled(this)) {
-            val track = MusicStorage.getSelectedTrack(this) ?: return
-            val targetVolume = AudioSettingsStorage.getMusicVolume(this) / 100f
-            val fadeInSec = AudioSettingsStorage.getFadeInSeconds(this)
-            try {
-                mediaPlayer = MediaPlayer().apply {
-                    setDataSource(track.path)
-                    prepare()
-                    isLooping = true
-                    if (fadeInSec > 0) {
-                        setVolume(0f, 0f)
-                        start()
-                        fadeInVolume(targetVolume, fadeInSec * 1000L)
-                    } else {
-                        setVolume(targetVolume, targetVolume)
-                        start()
-                    }
-                }
-            } catch (_: Exception) {
-                mediaPlayer?.release()
-                mediaPlayer = null
-            }
-        }
-    }
-
-    private fun fadeInVolume(target: Float, durationMs: Long) {
-        val steps = 20
-        val interval = durationMs / steps
-        val handler = Handler(Looper.getMainLooper())
-        for (i in 1..steps) {
-            handler.postDelayed({
-                try {
-                    val v = target * i / steps
-                    mediaPlayer?.setVolume(v, v)
-                } catch (_: Exception) {}
-            }, interval * i)
-        }
-    }
-
-    protected fun stopMusic() {
-        try {
-            mediaPlayer?.stop()
-            mediaPlayer?.release()
-        } catch (_: Exception) {}
-        mediaPlayer = null
-    }
-
-    protected fun stopAllAudio() {
-        WhiteNoiseEngine.getInstance().stop()
-        stopMusic()
-    }
-
-    /** 播放计时结束音效 */
-    protected fun playEndSound() {
-        try {
-            EndSoundPlayer.play(this)
-        } catch (_: Exception) {}
-    }
-
-    // ==================== 格言 ====================
 
     protected fun loadMotto(tvMotto: TextView) {
         tvMotto.text = MottoStorage.getCurrent(this)
@@ -175,8 +99,6 @@ abstract class BaseTimerActivity : AppCompatActivity() {
 
     // ==================== 生命周期 ====================
 
-    override fun onDestroy() {
-        super.onDestroy()
-        stopMusic()
-    }
 }
+
+

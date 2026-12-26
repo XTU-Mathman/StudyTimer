@@ -66,6 +66,8 @@ class TimerFragment : Fragment() {
         etPomoLongBreak = view.findViewById(R.id.et_pomo_long_break)
         etPomoRounds = view.findViewById(R.id.et_pomo_rounds)
         btnStart = view.findViewById(R.id.btn_start)
+        view.findViewById<View>(R.id.btn_manual_record).setOnClickListener { showManualRecordDialog() }
+        refreshOverview()
 
         // 加载科目集 Chip
         refreshGroupChips()
@@ -91,6 +93,11 @@ class TimerFragment : Fragment() {
 
         // 开始按钮
         btnStart.setOnClickListener {
+            val active = TimerSessionStore.current(requireContext())
+            if (active != null && active.phase != TimerPhase.FINISHED) {
+                startActivity(TimerSessionStore.makeIntent(requireContext(), active))
+                return@setOnClickListener
+            }
             val group = getSelectedGroup()
             val subject = getSelectedSubject()
             if (subject.isEmpty()) {
@@ -103,8 +110,8 @@ class TimerFragment : Fragment() {
                     putExtra("subject_name", subject)
                 })
                 1 -> {
-                    val h = etHours.text.toString().toIntOrNull() ?: 0
-                    val m = etMinutes.text.toString().toIntOrNull() ?: 0
+                    val h = (etHours.text.toString().toIntOrNull() ?: 0).coerceIn(0, 24)
+                    val m = (etMinutes.text.toString().toIntOrNull() ?: 0).coerceIn(0, 59)
                     if (h == 0 && m == 0) {
                         Toast.makeText(requireContext(), "请设置至少 1 分钟", Toast.LENGTH_SHORT).show()
                         return@setOnClickListener
@@ -137,6 +144,93 @@ class TimerFragment : Fragment() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        if (!::btnStart.isInitialized) return
+        refreshOverview()
+        val active = TimerSessionStore.current(requireContext())
+        if (active != null && active.phase != TimerPhase.FINISHED) {
+            btnStart.text = "恢复专注 · ${active.subject}"
+        } else {
+            btnStart.text = when (currentMode) {
+                0 -> "开始专注"
+                1 -> "开始倒计时"
+                else -> "开始番茄钟"
+            }
+        }
+    }
+    private fun refreshOverview() {
+        val root = view ?: return
+        val ctx = requireContext()
+        val today = java.time.LocalDate.now()
+        val overview = StudyOverview.calculate(
+            StorageHelper.getDailyTotals(ctx, "1900-01-01"), today,
+            if (TodoStorage.isStudyGoalEnabled(ctx)) TodoStorage.getStudyGoalHours(ctx) else 0f
+        )
+        fun duration(seconds: Long) = "${seconds / 3600} 小时 ${seconds / 60 % 60} 分"
+        root.findViewById<TextView>(R.id.overview_today).text = duration(overview.todaySeconds)
+        root.findViewById<TextView>(R.id.overview_context).text =
+            "今日已学习 · 近7天 ${duration(overview.weekSeconds)}\n连续学习 ${overview.streakDays} 天"
+        root.findViewById<OverviewWeekView>(R.id.overview_week_bars).setDays(overview.dailySeconds)
+        root.findViewById<android.widget.ProgressBar>(R.id.overview_goal).apply {
+            progress = overview.goalProgress
+            visibility = if (overview.goalSeconds > 0) View.VISIBLE else View.GONE
+        }
+        root.findViewById<TextView>(R.id.overview_goal_label).text = if (overview.goalSeconds > 0)
+            "每日目标 ${overview.goalProgress}% · ${duration(overview.goalSeconds)}" else "可在待办页设置每日学习目标"
+    }
+
+    private fun showManualRecordDialog() {
+        val ctx = requireContext()
+        val group = getSelectedGroup()
+        val subject = getSelectedSubject()
+        if (subject.isBlank()) {
+            Toast.makeText(ctx, "请先选择科目", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val input = EditText(ctx).apply {
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER
+            hint = "输入学习分钟数（1–1440）"
+        }
+        var day = java.time.LocalDate.now()
+        val dateButton = Button(ctx).apply { text = day.toString() }
+        dateButton.setOnClickListener {
+            android.app.DatePickerDialog(ctx, { _, y, m, d ->
+                day = java.time.LocalDate.of(y, m + 1, d)
+                dateButton.text = day.toString()
+            }, day.year, day.monthValue - 1, day.dayOfMonth).apply {
+                datePicker.maxDate = System.currentTimeMillis()
+            }.show()
+        }
+        val box = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            val padding = (20 * resources.displayMetrics.density).toInt()
+            setPadding(padding, padding, padding, 0)
+            addView(dateButton); addView(input)
+        }
+        val dialog = AlertDialog.Builder(ctx).setTitle("补记 · $subject").setView(box)
+            .setPositiveButton("保存", null).setNegativeButton("取消", null).create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val minutes = input.text.toString().toIntOrNull()
+                if (minutes == null || minutes !in 1..1440) {
+                    input.error = "请输入 1 到 1440 分钟"
+                } else {
+                    StorageHelper.saveRecord(ctx, TimerRecord(group, subject, day.toString(), minutes * 60L))
+                    TodoStorage.checkAndUpdateStudyGoal(ctx)
+                    refreshOverview()
+                    dialog.dismiss()
+                    Toast.makeText(ctx, "已补记学习时长", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+        dialog.show()
+    }
+
+    override fun onHiddenChanged(hidden: Boolean) {
+        super.onHiddenChanged(hidden)
+        if (!hidden) refreshOverview()
+    }
     private fun selectMode(mode: Int) {
         currentMode = mode
         val selectedBg = requireContext().getDrawable(R.drawable.btn_pill_primary)
@@ -750,3 +844,7 @@ class TimerFragment : Fragment() {
         }
     }
 }
+
+
+
+

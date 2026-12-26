@@ -63,6 +63,14 @@ class TodoFragment : Fragment() {
 
     // ==================== FAB 弹出菜单 ====================
 
+    override fun onHiddenChanged(hidden: Boolean) {
+        super.onHiddenChanged(hidden)
+        if (!hidden && ::layoutTodoList.isInitialized && view != null) {
+            TodoStorage.resetDailyIfNeeded(requireContext())
+            TodoStorage.checkAndUpdateStudyGoal(requireContext())
+            refreshList()
+        }
+    }
     private fun showFabMenu() {
         AlertDialog.Builder(requireContext())
             .setTitle("添加")
@@ -1057,3 +1065,4 @@ class TodoFragment : Fragment() {
         } catch (_: Exception) { 999 }
     }
 }
+

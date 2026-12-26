@@ -81,7 +81,7 @@ class StatsFragment : Fragment() {
         pieChart = PieChartView(requireContext()).apply {
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
-                640  // 像素高度，约 250dp
+                (250 * resources.displayMetrics.density).toInt()  // 像素高度，约 250dp
             )
         }
         chartPieContainer.addView(pieChart)
@@ -90,7 +90,7 @@ class StatsFragment : Fragment() {
         lineChart = LineChartView(requireContext()).apply {
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
-                460  // 像素高度，约 180dp
+                (180 * resources.displayMetrics.density).toInt()  // 像素高度，约 180dp
             )
         }
         chartLineContainer.addView(lineChart)
@@ -181,6 +181,15 @@ class StatsFragment : Fragment() {
     /**
      * 刷新统计数据（核心方法）
      */
+    override fun onResume() {
+        super.onResume()
+        if (::tvTotalDuration.isInitialized && view != null) refreshData()
+    }
+
+    override fun onHiddenChanged(hidden: Boolean) {
+        super.onHiddenChanged(hidden)
+        if (!hidden && ::tvTotalDuration.isInitialized && view != null) refreshData()
+    }
     private fun refreshData() {
         // 1. 从存储中获取所有计时记录
         val allRecords = StorageHelper.getAllRecords(requireContext())
@@ -326,10 +335,7 @@ class StatsFragment : Fragment() {
                 val start = getWeekStart()
                 val end = getWeekEnd()
                 allRecords.filter { record ->
-                    val recordDate = dateFormat.parse(record.date)
-                    recordDate != null &&
-                        !recordDate.before(start.time) &&
-                        !recordDate.after(end.time)
+                    record.date >= dateFormat.format(start.time) && record.date <= dateFormat.format(end.time)
                 }
             }
             "month" -> {
@@ -395,7 +401,7 @@ class StatsFragment : Fragment() {
      */
     private fun getWeekStart(): Calendar {
         val cal = currentCalendar.clone() as Calendar
-        cal.set(Calendar.DAY_OF_WEEK, Calendar.MONDAY)
+        cal.add(Calendar.DAY_OF_MONTH, -((cal.get(Calendar.DAY_OF_WEEK) + 5) % 7))
         cal.set(Calendar.HOUR_OF_DAY, 0)
         cal.set(Calendar.MINUTE, 0)
         cal.set(Calendar.SECOND, 0)
@@ -634,3 +640,5 @@ class StatsFragment : Fragment() {
             .show()
     }
 }
+
+

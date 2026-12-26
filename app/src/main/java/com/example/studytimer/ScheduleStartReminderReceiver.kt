@@ -29,6 +29,9 @@ class ScheduleStartReminderReceiver : BroadcastReceiver() {
     }
 
     override fun onReceive(context: Context, intent: Intent?) {
+        val prefs = context.getSharedPreferences("study_timer_profile", Context.MODE_PRIVATE)
+        if (!prefs.getBoolean("schedule_enabled", false)) return
+        ReminderScheduler.restore(context, false)
         createChannel(context)
         val openIntent = PendingIntent.getActivity(
             context, 0, Intent(context, MainActivity::class.java).apply {
@@ -47,3 +50,4 @@ class ScheduleStartReminderReceiver : BroadcastReceiver() {
         nm.notify(NOTIFICATION_ID, notification)
     }
 }
+

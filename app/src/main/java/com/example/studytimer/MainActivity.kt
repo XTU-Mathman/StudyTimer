@@ -24,6 +24,7 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
+        SubjectData.init(this)
 
         // 透明状态栏 + 沉浸
         window.statusBarColor = android.graphics.Color.TRANSPARENT
@@ -31,11 +32,17 @@ class MainActivity : AppCompatActivity() {
 
         // 初始化科目数据和每日待办重置
         if (savedInstanceState == null) {
-            SubjectData.init(this)
             TodoStorage.resetDailyIfNeeded(this)
             TodoStorage.initStudyGoal(this)
-            // 清理 90 天前的旧记录，防止 JSON 膨胀
-            StorageHelper.cleanupOldRecords(this)
+            // 初始化数据库并迁移旧历史，不删除学习记录
+            StorageHelper.initialize(this)
+            val migrationPrefs = getSharedPreferences("study_timer_profile", MODE_PRIVATE)
+            if (StorageHelper.hasMigrationWarning(this) && !migrationPrefs.getBoolean("migration_warning_shown", false)) {
+                migrationPrefs.edit().putBoolean("migration_warning_shown", true).apply()
+                AlertDialog.Builder(this).setTitle("学习记录迁移提示")
+                    .setMessage("旧数据中存在无法识别的记录，原始数据已保留，没有删除。其他有效记录已迁移。")
+                    .setPositiveButton("知道了", null).show()
+            }
             // 创建久坐提醒通知渠道
             SedentaryReminderReceiver.createChannel(this)
             ScheduleStartReminderReceiver.createChannel(this)
@@ -43,6 +50,14 @@ class MainActivity : AppCompatActivity() {
             checkNewAchievements()
             // 每日首次打开显示复盘
             showDailySummaryIfNeeded()
+        }
+
+        if (android.os.Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            if (!getSharedPreferences("study_timer_profile", MODE_PRIVATE).getBoolean("notification_permission_requested", false)) {
+                getSharedPreferences("study_timer_profile", MODE_PRIVATE).edit().putBoolean("notification_permission_requested", true).apply()
+                requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 200)
+            }
         }
 
         val bottomNav = findViewById<BottomNavigationView>(R.id.bottom_navigation)
@@ -197,3 +212,7 @@ class MainActivity : AppCompatActivity() {
         return streak
     }
 }
+
+
+
+

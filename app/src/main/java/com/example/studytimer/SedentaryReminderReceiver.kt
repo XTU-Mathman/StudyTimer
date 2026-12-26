@@ -34,6 +34,7 @@ class SedentaryReminderReceiver : BroadcastReceiver() {
     }
 
     override fun onReceive(context: Context, intent: Intent?) {
+        if (!context.getSharedPreferences("study_timer_profile", Context.MODE_PRIVATE).getBoolean("sedentary_enabled", false)) return
         createChannel(context)
 
         val openIntent = PendingIntent.getActivity(
@@ -56,3 +57,4 @@ class SedentaryReminderReceiver : BroadcastReceiver() {
         nm.notify(NOTIFICATION_ID, notification)
     }
 }
+
