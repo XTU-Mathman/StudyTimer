@@ -12,8 +12,8 @@ android {
         minSdk = 26
         // 目标 SDK 版本（不超过 compileSdk）
         targetSdk = 35
-        versionCode = 4
-        versionName = "1.9"
+        versionCode = 5
+        versionName = "2.0.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
