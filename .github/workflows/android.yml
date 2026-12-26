@@ -1,8 +1,7 @@
-name: Android build and tests
+name: StudyTimer 3.0 UI preview
 on:
   push:
-    branches: [main, develop, "develop/**"]
-  pull_request:
+    branches: ["develop/v3.0-ui"]
   workflow_dispatch:
 permissions:
   contents: read
@@ -11,32 +10,40 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
+      - name: Extract isolated v3 source snapshot
+        run: |
+          unzip -q StudyTimer-3.0-UI-preview.zip -d preview-build
+          grep -F 'versionName = "3.0.0"' preview-build/app/build.gradle.kts
+          sed -i 's/\r$//' preview-build/gradlew
+          chmod +x preview-build/gradlew
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: "21"
       - name: Verify Android SDK
         run: |
-          export ANDROID_HOME="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
-          if [[ -d "$ANDROID_HOME/platforms/android-35" && -d "$ANDROID_HOME/build-tools/35.0.0" ]]; then
-            echo "Required SDK packages already installed"
-          else
+          if [[ ! -d "$ANDROID_HOME/platforms/android-35" || ! -d "$ANDROID_HOME/build-tools/35.0.0" ]]; then
             sdkmanager="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort -V | tail -1)"
             test -x "$sdkmanager"
             "$sdkmanager" "platforms;android-35" "build-tools;35.0.0"
           fi
       - uses: gradle/actions/setup-gradle@v4
-      - run: chmod +x gradlew
-      - run: ./gradlew --no-daemon testDebugUnitTest lintDebug assembleDebug
+      - name: Assemble v3 debug APK
+        working-directory: preview-build
+        run: ./gradlew --no-daemon assembleDebug
+      - name: Unit tests and lint
+        working-directory: preview-build
+        run: ./gradlew --no-daemon testDebugUnitTest lintDebug
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: StudyTimer-2.0-test-reports
+          name: StudyTimer-3.0-test-reports
           path: |
-            app/build/reports/tests/
-            app/build/reports/lint-results-debug.html
+            preview-build/app/build/reports/tests/
+            preview-build/app/build/reports/lint-results-debug.html
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
-          name: StudyTimer-2.0-debug-apk
-          path: app/build/outputs/apk/debug/*.apk
+          name: StudyTimer-3.0-debug-apk
+          path: preview-build/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
