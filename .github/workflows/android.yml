@@ -17,9 +17,14 @@ jobs:
           java-version: "21"
       - name: Verify Android SDK
         run: |
-          sdkmanager --version
-          test -d "$ANDROID_HOME/platforms/android-35" || sdkmanager "platforms;android-35"
-          test -d "$ANDROID_HOME/build-tools/35.0.0" || sdkmanager "build-tools;35.0.0"
+          export ANDROID_HOME="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          if [[ -d "$ANDROID_HOME/platforms/android-35" && -d "$ANDROID_HOME/build-tools/35.0.0" ]]; then
+            echo "Required SDK packages already installed"
+          else
+            sdkmanager="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort -V | tail -1)"
+            test -x "$sdkmanager"
+            "$sdkmanager" "platforms;android-35" "build-tools;35.0.0"
+          fi
       - uses: gradle/actions/setup-gradle@v4
       - run: chmod +x gradlew
       - run: ./gradlew --no-daemon testDebugUnitTest lintDebug assembleDebug
