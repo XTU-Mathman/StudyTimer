@@ -19,7 +19,8 @@ jobs:
       - name: Extract source snapshot
         run: |
           mkdir -p preview-build
-          unzip -q StudyTimer-3.4-Analytics-preview.zip -d preview-build
+          echo "ae76f97d2f19c18a3d2e2bb198cff5586b3fe92447e5ffea3f5ac7c1a4114488  StudyTimer-3.4-Analytics-retest.zip" | sha256sum -c -
+          unzip -q StudyTimer-3.4-Analytics-retest.zip -d preview-build
           cd preview-build
           sed -i 's/\r$//' gradlew
           chmod +x gradlew
