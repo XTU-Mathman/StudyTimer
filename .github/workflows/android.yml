@@ -1,49 +1,65 @@
-name: StudyTimer 3.2 core preview
+name: StudyTimer 3.3 quality preview
 on:
   push:
-    branches: ["preview/v3.2-core"]
+    branches: ["preview/v3.3-quality"]
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
-  build:
+  quality:
     runs-on: ubuntu-latest
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@v5
-      - name: Extract isolated v3.2 source snapshot
-        run: |
-          unzip -q StudyTimer-3.2-Core-preview.zip -d preview-build
-          grep -F 'versionName = "3.2.0"' preview-build/app/build.gradle.kts
-          sed -i 's/\r$//' preview-build/gradlew
-          chmod +x preview-build/gradlew
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: "21"
-      - name: Verify Android SDK
-        run: |
-          if [[ ! -d "$ANDROID_HOME/platforms/android-35" || ! -d "$ANDROID_HOME/build-tools/35.0.0" ]]; then
-            sdkmanager="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort -V | tail -1)"
-            test -x "$sdkmanager"
-            "$sdkmanager" "platforms;android-35" "build-tools;35.0.0"
-          fi
       - uses: gradle/actions/setup-gradle@v4
-      - name: Assemble v3.2 debug APK
+      - name: Extract source snapshot
+        run: |
+          mkdir -p preview-build
+          unzip -q StudyTimer-3.3-Quality-preview.zip -d preview-build
+          cd preview-build
+          sed -i 's/\r$//' gradlew
+          chmod +x gradlew
+          grep -F 'versionName = "3.3.0"' app/build.gradle.kts
+      - name: Build APK
         working-directory: preview-build
         run: ./gradlew --no-daemon assembleDebug
-      - name: Unit tests and lint
-        working-directory: preview-build
-        run: ./gradlew --no-daemon testDebugUnitTest lintDebug
       - uses: actions/upload-artifact@v4
-        if: always()
         with:
-          name: StudyTimer-3.2-test-reports
-          path: |
-            preview-build/app/build/reports/tests/
-            preview-build/app/build/reports/lint-results-debug.html
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: StudyTimer-3.2-debug-apk
+          name: StudyTimer-3.3-quality-preview-apk
           path: preview-build/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
+      - name: Unit tests, lint and device test compilation
+        working-directory: preview-build
+        run: ./gradlew --no-daemon testDebugUnitTest lintDebug assembleDebugAndroidTest
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Device UI, Room and process recovery tests
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          script: |
+            cd preview-build && ./gradlew --no-daemon connectedDebugAndroidTest
+            adb shell am instrument -w -e class com.example.studytimer.ProcessRecoveryScenario#test01Seed com.example.studytimer.preview.test/androidx.test.runner.AndroidJUnitRunner | tee seed.log
+            grep -F 'OK (1 test)' seed.log
+            adb shell am force-stop com.example.studytimer.preview
+            adb shell am instrument -w -e class com.example.studytimer.ProcessRecoveryScenario#test02Recover com.example.studytimer.preview.test/androidx.test.runner.AndroidJUnitRunner | tee recovery.log
+            grep -F 'OK (1 test)' recovery.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: StudyTimer-3.3-quality-reports
+          path: |
+            preview-build/app/build/reports/
+            preview-build/app/schemas/
+            seed.log
+            recovery.log
