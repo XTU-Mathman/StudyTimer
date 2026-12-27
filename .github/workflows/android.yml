@@ -1,7 +1,7 @@
-name: StudyTimer 3.3 quality preview
+name: StudyTimer 3.4 analytics preview
 on:
   push:
-    branches: ["preview/v3.3-quality"]
+    branches: ["preview/v3.4-analytics"]
   workflow_dispatch:
 permissions:
   contents: read
@@ -19,17 +19,17 @@ jobs:
       - name: Extract source snapshot
         run: |
           mkdir -p preview-build
-          unzip -q StudyTimer-3.3-Quality-preview.zip -d preview-build
+          unzip -q StudyTimer-3.4-Analytics-preview.zip -d preview-build
           cd preview-build
           sed -i 's/\r$//' gradlew
           chmod +x gradlew
-          grep -F 'versionName = "3.3.0"' app/build.gradle.kts
+          grep -F 'versionName = "3.4.0"' app/build.gradle.kts
       - name: Build APK
         working-directory: preview-build
         run: ./gradlew --no-daemon assembleDebug
       - uses: actions/upload-artifact@v4
         with:
-          name: StudyTimer-3.3-quality-preview-apk
+          name: StudyTimer-3.4-analytics-preview-apk
           path: preview-build/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
       - name: Unit tests, lint and device test compilation
@@ -57,7 +57,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: StudyTimer-3.3-quality-reports
+          name: StudyTimer-3.4-analytics-reports
           path: |
             preview-build/app/build/reports/
             preview-build/app/schemas/
