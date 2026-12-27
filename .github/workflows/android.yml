@@ -50,6 +50,8 @@ jobs:
           disable-animations: true
           script: |
             cd preview-build && ./gradlew --no-daemon connectedDebugAndroidTest
+            cd preview-build && ./gradlew --no-daemon installDebug installDebugAndroidTest
+            adb shell pm list instrumentation
             adb shell am instrument -w -e class com.example.studytimer.ProcessRecoveryScenario#test01Seed com.example.studytimer.preview.test/androidx.test.runner.AndroidJUnitRunner | tee seed.log
             grep -F 'OK (1 test)' seed.log
             adb shell am force-stop com.example.studytimer.preview
