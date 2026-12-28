@@ -7,6 +7,7 @@ permissions:
   contents: read
 jobs:
   quality:
+    if: github.event.head_commit.message != 'Publish validated StudyTimer v3.5.0 preview'
     runs-on: ubuntu-latest
     timeout-minutes: 50
     steps:
@@ -66,3 +67,26 @@ jobs:
             preview-build/app/schemas/
             seed.log
             recovery.log
+
+  publish-verified-preview:
+    if: github.event.head_commit.message == 'Publish validated StudyTimer v3.5.0 preview'
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    permissions:
+      actions: read
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Wait for exact tested build
+        run: gh run watch 52193202194 --exit-status --interval 15
+      - name: Retrieve the verified APK
+        run: |
+          gh run download 52193202194 --name StudyTimer-3.5-compose-preview-apk --dir release-assets
+          test -f release-assets/app-debug.apk
+          mv release-assets/app-debug.apk release-assets/StudyTimer-v3.5.0-preview.apk
+          sha256sum release-assets/StudyTimer-v3.5.0-preview.apk
+      - name: Publish preview release
+        run: |
+          gh release create v3.5.0 release-assets/StudyTimer-v3.5.0-preview.apk --target 10cb295872e467738b3530c195bee29a51640e26 --prerelease --title '时矩 StudyTimer v3.5.0 — Compose 交互体验升级（预览版）' --notes '主导航、专注计时及部分页面迁移至 Jetpack Compose，统一 Material 3 风格；改进首次引导、动态取色、宽屏适配、触觉反馈、通知快捷控制与无障碍。保留 3.4 学习统计及规划功能。构建、Lint、单元测试及模拟器回归测试通过后发布。此为独立安装的 debug 预览包，不覆盖正式版，部分页面仍使用传统 View；不保证正式版签名与数据兼容，请提前备份学习记录。'
