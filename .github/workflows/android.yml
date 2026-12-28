@@ -1,7 +1,7 @@
-name: StudyTimer 3.4 analytics preview
+name: StudyTimer 3.5 compose preview
 on:
   push:
-    branches: ["preview/v3.4-analytics"]
+    branches: ["preview/v3.5-compose"]
   workflow_dispatch:
 permissions:
   contents: read
@@ -19,18 +19,18 @@ jobs:
       - name: Extract source snapshot
         run: |
           mkdir -p preview-build
-          echo "ae76f97d2f19c18a3d2e2bb198cff5586b3fe92447e5ffea3f5ac7c1a4114488  StudyTimer-3.4-Analytics-retest.zip" | sha256sum -c -
-          unzip -q StudyTimer-3.4-Analytics-retest.zip -d preview-build
+          echo "913209386671b3fb8200512bfd0e426a0fd5de4a4e41919f3e3cbc29226203dd  StudyTimer-3.5-Compose.zip" | sha256sum -c -
+          unzip -q StudyTimer-3.5-Compose.zip -d preview-build
           cd preview-build
           sed -i 's/\r$//' gradlew
           chmod +x gradlew
-          grep -F 'versionName = "3.4.0"' app/build.gradle.kts
+          grep -F 'versionName = "3.5.0"' app/build.gradle.kts
       - name: Build APK
         working-directory: preview-build
         run: ./gradlew --no-daemon assembleDebug
       - uses: actions/upload-artifact@v4
         with:
-          name: StudyTimer-3.4-analytics-preview-apk
+          name: StudyTimer-3.5-compose-preview-apk
           path: preview-build/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
       - name: Unit tests, lint and device test compilation
@@ -60,7 +60,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: StudyTimer-3.4-analytics-reports
+          name: StudyTimer-3.5-compose-reports
           path: |
             preview-build/app/build/reports/
             preview-build/app/schemas/
